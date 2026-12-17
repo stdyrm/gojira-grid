@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "copy:map-worker": "node -e \"const fs=require('fs'),path=require('path'),dir=path.dirname(require.resolve('maplibre-gl/package.json'));for(const f of ['maplibre-gl-worker.mjs','maplibre-gl-shared.mjs'])fs.copyFileSync(path.join(dir,'dist',f),path.join('public',f))\"",
+    "copy:map-worker": "node -e \"const fs=require('fs'),path=require('path'),dir=path.dirname(require.resolve('maplibre-gl/package.json'));fs.mkdirSync('public',{recursive:true});for(const f of ['maplibre-gl-worker.mjs','maplibre-gl-shared.mjs'])fs.copyFileSync(path.join(dir,'dist',f),path.join('public',f))\"",
     "dev": "pnpm copy:map-worker && next dev",
     "build": "pnpm copy:map-worker && next build",
     "start": "next start",
