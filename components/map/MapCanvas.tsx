@@ -1,10 +1,19 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
+import { GeoJSONSource } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { bbox } from "@turf/turf";
 import { useMapLibre } from "@/hooks/useMapLibre";
-import { useTerraDraw, type DrawMode } from "@/hooks/useTerraDraw";
+import {
+  useTerraDraw,
+  type UseTerraDrawOptions,
+  type DrawMode,
+} from "@/hooks/useTerraDraw";
+import { useGeoJSONLayer } from "@/hooks/useGeoJSONLayer";
 import { createBaseStyle, INITIAL_VIEW, LAYER_IDS } from "@/config/mapStyle";
+import { queryFeaturesInBbox } from "@/utilities/mapLibreUtils";
+import { dedupeFeatures, findIntersectingFeatures } from "@/utilities/geoUtils";
 
 interface MapCanvasProps {
   showFlood?: boolean;
@@ -29,11 +38,65 @@ export function MapCanvas({
 
   const { containerRef, mapRef, isLoaded } = useMapLibre(initialOptions);
 
+  const onDrawEnd: UseTerraDrawOptions["onDrawEnd"] = (
+    _featureId,
+    polygons,
+  ) => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    // ****** Query selected features ******
+    const selectedFeatures: GeoJSON.Feature[] = [];
+    for (const polygon of polygons) {
+      const queriedFeatures = queryFeaturesInBbox(map, bbox(polygon), {
+        layers: [LAYER_IDS.BUILDINGS],
+      });
+      const intersectingFeatures = findIntersectingFeatures(
+        polygon,
+        queriedFeatures,
+      );
+      selectedFeatures.push(...intersectingFeatures);
+    }
+
+    const selectedSource = map.getSource(LAYER_IDS.SELECTED_BUILDINGS);
+
+    if (
+      selectedSource instanceof GeoJSONSource &&
+      selectedSource.type === "geojson"
+    ) {
+      selectedSource.setData({
+        type: "FeatureCollection",
+        features: dedupeFeatures(selectedFeatures),
+      });
+    }
+  };
+
+  const onClear = () => {
+    // Clear all selected layers
+    const map = mapRef.current;
+    if (!map) return;
+
+    const selectedSource = map.getSource(LAYER_IDS.SELECTED_BUILDINGS);
+    if (
+      selectedSource instanceof GeoJSONSource &&
+      selectedSource.type === "geojson"
+    ) {
+      selectedSource.setData({
+        type: "FeatureCollection",
+        features: [],
+      });
+    }
+  };
+
   const { activeMode, changeMode, clearAll } = useTerraDraw({
     mapRef,
     isLoaded,
     onPolygonsChange,
+    onDrawEnd,
+    onClear,
   });
+
+  useGeoJSONLayer({ mapRef, layerId: LAYER_IDS.SELECTED_BUILDINGS });
 
   useEffect(() => {
     const map = mapRef.current;

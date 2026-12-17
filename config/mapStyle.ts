@@ -4,6 +4,7 @@ export const LAYER_IDS = {
   BASE: "base-map",
   FLOOD: "flood-hazard",
   BUILDINGS: "3d-buildings",
+  SELECTED_BUILDINGS: "selected-buildings",
 } as const;
 
 export const INITIAL_VIEW = {

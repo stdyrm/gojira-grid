@@ -10,6 +10,7 @@ import {
   TerraDraw,
   TerraDrawPolygonMode,
   TerraDrawSelectMode,
+  TerraDrawExtend,
   type GeoJSONStoreFeatures,
 } from "terra-draw";
 import { TerraDrawMapLibreGLAdapter } from "terra-draw-maplibre-gl-adapter";
@@ -18,22 +19,31 @@ export type DrawMode = "polygon" | "select" | "static";
 
 type DrawnPolygon = GeoJSONStoreFeatures<GeoJSON.Polygon>;
 
-interface UseTerraDrawOptions {
+export interface UseTerraDrawOptions {
   mapRef: RefObject<MapLibreMap | null>;
   isLoaded: boolean;
   onPolygonsChange: (polygons: GeoJSON.Feature<GeoJSON.Polygon>[]) => void;
+  onDrawEnd: (
+    featureId: TerraDrawExtend.FeatureId,
+    polygons: GeoJSON.Feature<GeoJSON.Polygon>[],
+  ) => void;
+  onClear: () => void;
 }
 
 export function useTerraDraw({
   mapRef,
   isLoaded,
   onPolygonsChange,
+  onDrawEnd,
+  onClear,
 }: UseTerraDrawOptions) {
   const drawRef = useRef<TerraDraw | null>(null);
   const [activeMode, setActiveMode] = useState<DrawMode>("polygon");
 
-  // Keep latest callback in a ref so TerraDraw's event listener never goes stale
+  // Keep latest callbacks in refs so TerraDraw's event listener never goes stale
   const onChangeRef = useRef(onPolygonsChange);
+  const onDrawEndRef = useRef(onDrawEnd);
+  const onClearRef = useRef(onClear);
 
   useEffect(() => {
     onChangeRef.current = onPolygonsChange;
@@ -67,11 +77,27 @@ export function useTerraDraw({
     draw.start();
     draw.setMode("polygon");
 
-    draw.on("change", () => {
+    draw.on("change", (_ids, type) => {
+      if (type === "delete") {
+        // onClear
+        const remaining = draw.getSnapshot();
+        if (!remaining.length) {
+          onClearRef.current();
+        }
+      } else {
+        // onChange
+        const polygons = draw
+          .getSnapshot()
+          .filter((f): f is DrawnPolygon => f.geometry.type === "Polygon");
+        onChangeRef.current(polygons);
+      }
+    });
+
+    draw.on("finish", (id: TerraDrawExtend.FeatureId) => {
       const polygons = draw
         .getSnapshot()
         .filter((f): f is DrawnPolygon => f.geometry.type === "Polygon");
-      onChangeRef.current(polygons);
+      onDrawEndRef.current(id, polygons);
     });
 
     drawRef.current = draw;
